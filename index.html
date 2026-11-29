@@ -88,6 +88,7 @@
         </span>
         <span class="owner-actions">
           <button class="btn btn--ghost btn--sm" type="button" id="syncNowBtn" title="Refresh from Supabase cloud">↻ Sync</button>
+          <button class="btn btn--ghost btn--sm" type="button" id="openEventPinsBtn" title="Create & manage Client Event PINs">🎟️ Event PINs</button>
           <button class="btn btn--ghost btn--sm" type="button" id="openChangePwBtn" title="Change Owner Password">🔑 Password</button>
           <button class="btn btn--primary btn--sm" type="button" data-open-add>
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
@@ -411,6 +412,59 @@
           <span class="field-error" id="changePwError"></span>
         </label>
         <button class="btn btn--primary btn--full" type="submit">Save New Password</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== Client Event PINs & Contact Settings Modal ===================== -->
+  <div class="modal" id="eventPinsModal" role="dialog" aria-modal="true" aria-labelledby="eventPinsTitle" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card modal-card--form" style="max-width:560px">
+      <button class="modal-close" type="button" data-close aria-label="Close">✕</button>
+      <h2 id="eventPinsTitle">🎟️ Event PINs &amp; Contact Settings</h2>
+      <p class="modal-sub">Create separate Unlimited Event PINs for clients &amp; manage your Call / WhatsApp details (synced live to Motion Badminton &amp; future Event games).</p>
+
+      <!-- Generate New Client PIN -->
+      <form id="portalCreatePinForm" style="background:rgba(41,195,255,.07);border:1px solid rgba(41,195,255,.28);border-radius:16px;padding:16px;margin-bottom:16px">
+        <span class="field-label" style="display:block;margin-bottom:10px;color:#7ee8ff;font-weight:800">🔑 Generate New Client Event PIN (Auto-Deletes After Expiry)</span>
+        <div style="display:grid;grid-template-columns:1fr 130px auto;gap:8px;align-items:center">
+          <input id="portalPinLabel" type="text" placeholder="Client / Event name (e.g. Kasun Party)" maxlength="48" />
+          <select id="portalPinHours">
+            <option value="24">24 Hours</option>
+            <option value="48">48 Hours</option>
+            <option value="72">3 Days</option>
+            <option value="168">7 Days</option>
+          </select>
+          <button class="btn btn--primary btn--sm" type="submit">+ Create PIN</button>
+        </div>
+      </form>
+
+      <!-- Active Client PINs List -->
+      <div style="margin-bottom:18px">
+        <span class="field-label" style="display:block;margin-bottom:8px">Active Client PINs</span>
+        <div id="portalPinsList" style="display:flex;flex-direction:column;gap:8px;max-height:210px;overflow-y:auto">
+          <p style="font-size:13px;opacity:.7;margin:0">Loading active PINs…</p>
+        </div>
+      </div>
+
+      <!-- Contact Details Form -->
+      <form id="portalContactSettingsForm" style="border-top:1px solid rgba(255,255,255,.1);padding-top:16px">
+        <span class="field-label" style="display:block;margin-bottom:10px;color:#ffd86b;font-weight:800">📞 Booking Phone &amp; WhatsApp Details</span>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <label class="field" style="margin:0">
+            <span class="field-label">Display Phone</span>
+            <input id="portalContactPhone" type="text" placeholder="077 123 4567" />
+          </label>
+          <label class="field" style="margin:0">
+            <span class="field-label">WhatsApp Number</span>
+            <input id="portalContactWa" type="text" placeholder="0771234567" />
+          </label>
+        </div>
+        <label class="field" style="margin-bottom:12px">
+          <span class="field-label">Paid Event Price Text</span>
+          <input id="portalContactPricing" type="text" placeholder="Call for Event & Party Rates" />
+        </label>
+        <button class="btn btn--ghost btn--full" type="submit" style="border-color:rgba(255,216,107,.45);color:#ffe48f">💾 Save Phone &amp; WhatsApp Live</button>
       </form>
     </div>
   </div>

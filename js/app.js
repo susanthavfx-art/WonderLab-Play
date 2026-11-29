@@ -459,6 +459,72 @@ const cloud = {
       setSyncUi('offline');
       return { ok: false, offline: true };
     }
+  },
+  async manageEventPins(action, opts) {
+    const pw = store.ownerPassword();
+    if (!this.enabled() || !pw) return { ok: false };
+    const o = opts || {};
+    try {
+      const res = await this.fetchWithTimeout(
+        CONFIG.supabaseUrl + '/rest/v1/rpc/badminton_manage_pins',
+        {
+          method: 'POST',
+          headers: this.headers(),
+          body: JSON.stringify({
+            p_owner_pass: pw,
+            p_action: action || 'list',
+            p_pin: o.pin || '',
+            p_label: o.label || 'Party Event Pass',
+            p_hours: Number(o.hours) || 24
+          })
+        },
+        7000
+      );
+      if (!res.ok) return { ok: false };
+      return await res.json();
+    } catch (e) {
+      return { ok: false };
+    }
+  },
+  async getEventSettings() {
+    if (!this.enabled()) return null;
+    try {
+      const res = await this.fetchWithTimeout(
+        CONFIG.supabaseUrl + '/rest/v1/badminton_settings?id=eq.1&select=*',
+        { method: 'GET', headers: this.headers() },
+        6000
+      );
+      if (!res.ok) return null;
+      const rows = await res.json();
+      return Array.isArray(rows) && rows[0] ? rows[0] : null;
+    } catch (e) {
+      return null;
+    }
+  },
+  async saveEventSettings(phone, wa, pricing) {
+    const pw = store.ownerPassword();
+    if (!this.enabled() || !pw) return { ok: false };
+    try {
+      const res = await this.fetchWithTimeout(
+        CONFIG.supabaseUrl + '/rest/v1/rpc/badminton_update_settings',
+        {
+          method: 'POST',
+          headers: this.headers(),
+          body: JSON.stringify({
+            p_owner_pass: pw,
+            p_phone_display: phone || '',
+            p_whatsapp: wa || '',
+            p_pricing_label: pricing || 'Call for Event & Party Rates'
+          })
+        },
+        7000
+      );
+      if (!res.ok) return { ok: false };
+      const row = await res.json();
+      return { ok: true, row: row };
+    } catch (e) {
+      return { ok: false };
+    }
   }
 };
 
@@ -2117,6 +2183,124 @@ function setupEvents() {
       store.setOwner(true, nw);
       closeModal('changePwModal');
       toast('Owner password updated securely in Cloud!', 'success');
+    });
+  }
+
+  // Event PINs & Contact Settings Modal inside WonderLab Play
+  function renderPortalPinsList(pins) {
+    const listEl = $('#portalPinsList');
+    if (!listEl) return;
+    if (!Array.isArray(pins) || !pins.length) {
+      listEl.innerHTML = '<p style="font-size:13px;opacity:.7;margin:0">No active client PINs right now. Create one above!</p>';
+      return;
+    }
+    listEl.innerHTML = pins.map(function (p) {
+      const durText = p.expiresAt ? (p.durationHours + 'h Pass') : 'Permanent';
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)">
+          <div style="min-width:0">
+            <strong style="font-size:17px;color:#ffe45e;letter-spacing:.08em;margin-right:8px">${escapeHtml(p.pin)}</strong>
+            <span style="font-size:13.5px;color:#eaf2ff;font-weight:700">${escapeHtml(p.label)}</span>
+            <span style="font-size:11.5px;color:#93b4de;margin-left:6px">· ${escapeHtml(durText)}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+            <button class="btn btn--ghost btn--sm" type="button" data-copy-pin="${escapeHtml(p.pin)}" data-copy-label="${escapeHtml(p.label)}" data-copy-hrs="${escapeHtml(String(p.durationHours || 24))}" title="Copy client message with PIN">📋 Copy</button>
+            <button class="btn btn--ghost btn--sm" type="button" data-del-portal-pin="${escapeHtml(p.pin)}" title="Revoke & delete PIN" style="color:#ff8ca8">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const openEventPinsBtn = $('#openEventPinsBtn');
+  if (openEventPinsBtn) {
+    openEventPinsBtn.addEventListener('click', async function () {
+      if (!store.isOwner()) return;
+      openModal('eventPinsModal');
+      $('#portalPinsList').innerHTML = '<p style="font-size:13px;opacity:.7;margin:0">Loading active PINs…</p>';
+      const [pinsRes, settingsRow] = await Promise.all([
+        cloud.manageEventPins('list'),
+        cloud.getEventSettings()
+      ]);
+      if (pinsRes && pinsRes.ok) renderPortalPinsList(pinsRes.pins);
+      if (settingsRow) {
+        $('#portalContactPhone').value = settingsRow.phone_display || '';
+        $('#portalContactWa').value = settingsRow.whatsapp_number || '';
+        $('#portalContactPricing').value = settingsRow.pricing_label || 'Call for Event & Party Rates';
+      }
+    });
+  }
+
+  const createPinForm = $('#portalCreatePinForm');
+  if (createPinForm) {
+    createPinForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const label = $('#portalPinLabel').value.trim() || 'Party Event Pass';
+      const hours = Number($('#portalPinHours').value) || 24;
+      const btn = createPinForm.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      const res = await cloud.manageEventPins('create', { label: label, hours: hours });
+      btn.disabled = false;
+      if (res && res.ok) {
+        $('#portalPinLabel').value = '';
+        renderPortalPinsList(res.pins);
+        toast('New Event PIN created: ' + res.createdPin, 'success');
+      } else {
+        toast('Could not create PIN — check connection.', 'error');
+      }
+    });
+  }
+
+  const pinsListEl = $('#portalPinsList');
+  if (pinsListEl) {
+    pinsListEl.addEventListener('click', async function (e) {
+      const copyBtn = e.target.closest('[data-copy-pin]');
+      if (copyBtn) {
+        const pin = copyBtn.getAttribute('data-copy-pin');
+        const lbl = copyBtn.getAttribute('data-copy-label') || 'Event Pass';
+        const hrs = copyBtn.getAttribute('data-copy-hrs') || '24';
+        const msg =
+          '🏸 WonderLab Motion Badminton — Unlimited Event Pass\n' +
+          '🎉 Event: ' + lbl + '\n' +
+          '🔑 Event PIN: ' + pin + ' (Valid ' + hrs + ' Hours)\n' +
+          '👉 Play Now: https://susanthavfx-art.github.io/WebCameGames-Batminton/';
+        try {
+          await navigator.clipboard.writeText(msg);
+          toast('Copied PIN ' + pin + ' + Play Link for WhatsApp!', 'success');
+        } catch (err) {
+          toast('Event PIN: ' + pin, 'info');
+        }
+        return;
+      }
+      const delBtn = e.target.closest('[data-del-portal-pin]');
+      if (delBtn) {
+        const pin = delBtn.getAttribute('data-del-portal-pin');
+        delBtn.disabled = true;
+        const res = await cloud.manageEventPins('delete', { pin: pin });
+        if (res && res.ok) {
+          renderPortalPinsList(res.pins);
+          toast('PIN ' + pin + ' deleted.', 'info');
+        }
+      }
+    });
+  }
+
+  const contactForm = $('#portalContactSettingsForm');
+  if (contactForm) {
+    contactForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const phone = $('#portalContactPhone').value.trim();
+      const wa = $('#portalContactWa').value.trim();
+      const pricing = $('#portalContactPricing').value.trim();
+      const btn = contactForm.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      const res = await cloud.saveEventSettings(phone, wa, pricing);
+      btn.disabled = false;
+      if (res && res.ok) {
+        toast('Phone & WhatsApp saved live!', 'success');
+      } else {
+        toast('Could not save settings.', 'error');
+      }
     });
   }
 
